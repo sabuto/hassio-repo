@@ -13,11 +13,22 @@ configuration:
       location:
         name: Location
         description: Path of a complete telegraf.conf, for example /share/telegraf.conf.
+  extra_conf:
+    name: Extra configuration
+    description: >-
+      Optional path of a file with extra Telegraf sections (for example
+      /share/telegraf-extra.conf), appended to the generated configuration.
+      Ignored while custom configuration is enabled.
   hostname:
     name: Hostname
     description: >-
       Value of the "host" tag on every metric. Leave empty to use the
       system hostname.
+  interval:
+    name: Collection interval
+    description: >-
+      How often every input is collected, for example 10s, 1m or 500ms.
+      Empty means 10s. IPMI keeps its own interval.
   influxDB:
     name: InfluxDB 1.x output
     description: Send metrics to an InfluxDB 1.x server.
@@ -40,6 +51,11 @@ configuration:
       password:
         name: Password
         description: Optional InfluxDB password.
+      skip_database_creation:
+        name: Skip database creation
+        description: >-
+          Do not try to create the database on start. Turn on when the user
+          may write but not create databases (avoids "403 Forbidden").
   kernel:
     name: Kernel
     description: Collect kernel statistics (inputs.kernel).
@@ -66,6 +82,17 @@ configuration:
       timeout:
         name: Timeout
         description: Docker API timeout, for example 5s.
+      label_include:
+        name: Container labels to include
+        description: >-
+          Container labels to add as tags, for example com.docker.compose.*
+          (wildcards allowed). Empty adds every label.
+      label_exclude:
+        name: Container labels to exclude
+        description: >-
+          Container labels never added as tags, for example io.hass.* or *
+          for none. Does not affect container_name, container_image and the
+          other tags Telegraf always adds.
   thermal:
     name: Thermal zones
     description: Read every /sys/class/thermal/thermal_zone*/temp file.

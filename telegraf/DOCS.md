@@ -33,7 +33,9 @@ enable the **Watchdog** toggle if you want the Supervisor to restart it.
 custom_conf:
   enabled: false
   location: /share/telegraf.conf
+extra_conf: /share/telegraf-extra.conf   # optional
 hostname: ""
+interval: 10s
 influxDB:
   enabled: true
   url: http://a0d7b954-influxdb:8086
@@ -41,6 +43,7 @@ influxDB:
   retention_policy: autogen   # optional
   username: telegraf          # optional
   password: secret            # optional
+  skip_database_creation: false  # optional
 kernel:
   enabled: true
 swap:
@@ -48,6 +51,8 @@ swap:
 docker:
   enabled: false
   timeout: 5s
+  label_include: []           # optional
+  label_exclude: []           # optional
 thermal:
   enabled: false
 smart_monitor:
@@ -83,10 +88,62 @@ Telegraf replaces `${VAR}` and `$VAR` with environment variables before it
 parses the file; write `$$` for a literal `$`. If your file was written for
 Telegraf 1.26 (add-on 1.x), see the CHANGELOG for the upgrade notes.
 
+### `extra_conf`
+
+Optional. The path of a file of extra Telegraf sections (inputs, outputs,
+processors) that is appended, unchanged, to the generated configuration.
+Use it to add a plugin the options do not cover while keeping everything
+else generated from the options. Put the file in `/share` (for example
+`/share/telegraf-extra.conf`, reachable from the **Samba** or **File
+editor** add-ons) or any other folder `custom_conf` can read.
+
+```toml
+[[inputs.ping]]
+  urls = ["192.168.1.1"]
+  method = "native"
+```
+
+Do not repeat `[agent]` or `[global_tags]`: the generated configuration
+already has them, and Telegraf rejects the duplicate. The combined file is
+checked with `telegraf config check` on every start, and environment
+variables are substituted as in `custom_conf`. If the file adds an output,
+the built-in outputs may all be off. `extra_conf` is ignored while
+`custom_conf` is enabled.
+
+#### SNMP MIBs
+
+The image ships net-snmp and its own MIBs but not the standard ones such as
+`IF-MIB` (Debian cannot redistribute them). Copy the MIB files your devices
+need, including the ones they import (`SNMPv2-SMI`, `SNMPv2-TC`, ...), into
+`/share/snmp/mibs`. The SNMP input looks there in addition to the default
+directories, so names such as `IF-MIB::ifTable` then work in an
+`extra_conf` or `custom_conf`:
+
+```toml
+[[inputs.snmp]]
+  agents = ["udp://192.168.1.1:161"]
+  community = "public"
+
+  [[inputs.snmp.table]]
+    oid = "IF-MIB::ifTable"
+```
+
+This works with Telegraf's default `netsnmp` translator. A `custom_conf`
+that sets `snmp_translator = "gosmi"` in `[agent]` must instead list the
+folder in the input's `path` option (`path = ["/share/snmp/mibs"]`).
+
 ### `hostname`
 
 Sets the `host` tag on every metric. Leave it empty to use the system
 hostname.
+
+### `interval`
+
+How often Telegraf collects every input (its `[agent] interval`), as a
+duration with a unit: `10s` (the default), `1m`, `1m30s`, `500ms`, `1d`.
+Empty means `10s`.
+Values without a unit (`30`) and zero are refused. Outputs still flush
+every 10 seconds, and `ipmi_sensor` keeps its own `interval`.
 
 ### Inputs
 
@@ -108,12 +165,43 @@ hardware sensors (`/sys/class/hwmon` is not empty).
 Note the key is `ipmi_sensor` (older versions of this README wrongly said
 `impi_sensor`).
 
+#### Docker container labels
+
+Telegraf adds each container's Docker labels as tags on its `docker_container_*`
+metrics. Home Assistant's own containers carry many labels (`io.hass.*`,
+`org.opencontainers.image.*`), and each one becomes a tag in your database.
+Two optional lists, both empty by default (every label is added), narrow
+this down. Both accept wildcards (`*`, `?`, `[abc]`, `{a,b}`):
+
+- `label_include`: only labels matching one of these patterns are added.
+- `label_exclude`: labels matching one of these patterns are never added.
+  `["*"]` adds no labels at all.
+
+```yaml
+docker:
+  enabled: true
+  timeout: 5s
+  label_exclude:
+    - io.hass.*
+    - org.opencontainers.*
+```
+
+These lists filter labels only. The tags Telegraf always sets
+(`engine_host`, `server_version`, `container_name`, `container_image`,
+`container_version`, `container_status`) are kept either way. Empty entries
+are ignored, and the add-on refuses to start if a pattern is not a valid
+wildcard (for example an unclosed `[` or `{`).
+
 ### Outputs
 
-Enable at least one of:
+Enable at least one of the following, unless an `extra_conf` or
+`custom_conf` file provides an output:
 
 - `influxDB`: InfluxDB 1.x. `retention_policy`, `username` and `password`
-  are optional and left out of the configuration when empty.
+  are optional and left out of the configuration when empty. Telegraf
+  tries to create the database on start; if the user may write to it but
+  not create it (the log shows `database "…" creation failed: 403
+  Forbidden`), set `skip_database_creation: true`.
 - `influxDBv2`: InfluxDB 2.x (or a v2-compatible API).
 - `prometheus`: serves metrics on port `9273` at `metrics_path`. The add-on
   uses the host network, so scrape `http://<home-assistant-host>:9273/metrics`.
