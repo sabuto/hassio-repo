@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.1.1
+
+Upgrades in place from 2.1.0 with no action needed. The generated
+configuration is byte-for-byte the same as in 2.1.0.
+
+### Added
+
+- The add-on store shows an icon and logo. Fixes #30.
+- The log says which configuration was loaded: generated from the options,
+  with an `extra_conf` file appended, or a `custom_conf` file. It also says
+  when `extra_conf` is ignored because `custom_conf` is enabled.
+- DOCS.md explains when to use `extra_conf` or `custom_conf`, and which
+  path to write for a file in the `share` folder.
+
 ## 2.1.0
 
 Upgrades in place from 2.0.0 with no action needed. Nothing changes unless
